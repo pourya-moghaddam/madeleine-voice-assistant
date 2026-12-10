@@ -1,0 +1,86 @@
+name: voice-assistant
+
+services:
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  whisper:
+    image: ghcr.io/ggml-org/whisper.cpp:main
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    volumes:
+      - whisper_models:/models
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ ! -f /models/ggml-small.bin ]; then
+          wget -q -O /models/ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin;
+        fi
+        whisper-server -m /models/ggml-small.bin -l auto --host 0.0.0.0 --port 8081
+
+  piper:
+    build:
+      context: ./piper
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - piper_data:/data
+
+  openvoice:
+    build:
+      context: ./openvoice
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    volumes:
+      - openvoice_data:/data
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    ports:
+      - "8080:8080"
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/voice_assistant
+      LLM_PROVIDER: ${LLM_PROVIDER:-GEMINI}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      OPENCODE_MODEL: ${OPENCODE_MODEL:-big-pickle}
+      WHISPER_URL: http://whisper:8081/inference
+      PIPER_URL: http://piper:5000
+      OPENVOICE_URL: http://openvoice:5001
+      APP_ALLOW_SHELL: ${APP_ALLOW_SHELL:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  mongo_data:
+  whisper_models:
+  piper_data:
+  openvoice_data:

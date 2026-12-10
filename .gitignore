@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+.env.local
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+*.log
+*.swp
+
+# Java / Maven
+backend/target/
+*.jar
+
+# Node / Frontend / Electron
+**/node_modules/
+frontend/dist/
+desktop/renderer/
+
+# Python virtual environments & cache
+**/.venv/
+**/__pycache__/
+*.pyc
+
+# Temporary audio
+*.wav
