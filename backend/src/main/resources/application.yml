@@ -1,0 +1,45 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: voice-assistant
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/voice_assistant}
+      auto-index-creation: true
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 25MB
+
+assistant:
+  llm:
+    default-provider: ${LLM_PROVIDER:GEMINI}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      base-url: https://generativelanguage.googleapis.com/v1beta
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      model: ${OLLAMA_MODEL:qwen2.5:7b}
+    groq:
+      api-key: ${GROQ_API_KEY:}
+      model: ${GROQ_MODEL:llama-3.3-70b-versatile}
+      base-url: https://api.groq.com/openai/v1
+    openrouter:
+      api-key: ${OPENROUTER_API_KEY:}
+      model: ${OPENROUTER_MODEL:openrouter/free}
+      base-url: https://openrouter.ai/api/v1
+    opencode:
+      api-key: ${OPENCODE_API_KEY:}
+      model: ${OPENCODE_MODEL:big-pickle}
+      base-url: https://opencode.ai/zen/v1
+  speech:
+    whisper-url: ${WHISPER_URL:http://localhost:8081/inference}
+    piper-url: ${PIPER_URL:http://localhost:5000}
+    openvoice-url: ${OPENVOICE_URL:http://localhost:5001}
+  execution:
+    allow-shell: ${APP_ALLOW_SHELL:true}
+    shell-timeout-seconds: 30
+    confirmation-ttl-seconds: 120
