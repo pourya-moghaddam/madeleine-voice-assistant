@@ -29,8 +29,34 @@ export function CompanionOverlay() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
+  const companionSessionIdRef = useRef<string | null>(
+    typeof window !== 'undefined' ? localStorage.getItem('madeleine-companion-session-id') : null
+  );
+  const stopRecordingAndSendRef = useRef<() => Promise<void>>(async () => {});
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
+
+  const getCompanionSessionId = useCallback(async (): Promise<string | null> => {
+    try {
+      const sessions = await api.listSessions();
+      const cached = companionSessionIdRef.current;
+      if (cached && sessions.some((s) => s.id === cached)) {
+        return cached;
+      }
+      const existing = sessions.find((s) => s.title === 'Quick Companion');
+      if (existing) {
+        companionSessionIdRef.current = existing.id;
+        localStorage.setItem('madeleine-companion-session-id', existing.id);
+        return existing.id;
+      }
+      const created = await api.createSession('Quick Companion');
+      companionSessionIdRef.current = created.id;
+      localStorage.setItem('madeleine-companion-session-id', created.id);
+      return created.id;
+    } catch {
+      return companionSessionIdRef.current;
+    }
+  }, []);
 
   const scheduleAutoHide = useCallback(() => {
     if (autoHideTimerRef.current) {
@@ -148,13 +174,16 @@ export function CompanionOverlay() {
 
   const runSideEffects = useCallback((res: Partial<ChatResponse>) => {
     for (const step of res.stepResults ?? []) {
-      if (!step.success || !step.detail) continue;
-      if (step.type === 'OPEN_URL') {
-        const url = step.detail.replace(/^Opened\s+/i, '').trim();
-        if (url.startsWith('http')) void window.electronAPI?.openUrl(url);
+      if (!step.success || !step.stdout) continue;
+      if (step.type === 'OPEN_URL' && step.detail?.startsWith('URL ready for client:')) {
+        if (window.electronAPI?.openUrl) {
+          void window.electronAPI.openUrl(step.stdout);
+        } else {
+          window.open(step.stdout, '_blank', 'noopener,noreferrer');
+        }
       } else if (step.type === 'HOST_ACTION') {
         try {
-          const parsed = JSON.parse(step.detail) as { command?: string; workspace?: string };
+          const parsed = JSON.parse(step.stdout) as { command?: string; workspace?: string };
           if (parsed.command) {
             void window.electronAPI?.runHostAction({
               command: parsed.command,
@@ -178,7 +207,8 @@ export function CompanionOverlay() {
       setLoading(true);
       let streamed = '';
       try {
-        const res = await api.streamChat(trimmed, null, true, null, {
+        const sid = await getCompanionSessionId();
+        const res = await api.streamChat(trimmed, null, true, sid, {
           onToken: (delta) => {
             streamed += delta;
             setCaption(streamed);
@@ -199,7 +229,7 @@ export function CompanionOverlay() {
         setLoading(false);
       }
     },
-    [clearAutoHide, enqueueAudio, runSideEffects, scheduleAutoHide]
+    [clearAutoHide, enqueueAudio, getCompanionSessionId, runSideEffects, scheduleAutoHide]
   );
 
   const stopRecordingAndSend = useCallback(async () => {
@@ -216,7 +246,8 @@ export function CompanionOverlay() {
     setLoading(true);
     setCaption('Transcribing...');
     try {
-      const res = await api.sendVoice(blob, null, null);
+      const sid = await getCompanionSessionId();
+      const res = await api.sendVoice(blob, null, sid);
       setTranscript(res.transcript || '');
       setCaption(res.reply || 'Done.');
       runSideEffects(res);
@@ -231,13 +262,19 @@ export function CompanionOverlay() {
     } finally {
       setLoading(false);
     }
-  }, [enqueueAudio, runSideEffects, scheduleAutoHide]);
+  }, [enqueueAudio, getCompanionSessionId, runSideEffects, scheduleAutoHide]);
+
+  stopRecordingAndSendRef.current = stopRecordingAndSend;
 
   const startRecording = useCallback(async () => {
     if (recording || loading) return;
     clearAutoHide();
     try {
-      const sess = await startWavRecording();
+      const sess = await startWavRecording({
+        onAutoStop: () => {
+          void stopRecordingAndSendRef.current();
+        },
+      });
       recSessionRef.current = sess;
       setRecording(true);
       setTranscript('');
@@ -246,6 +283,16 @@ export function CompanionOverlay() {
       setCaption('Microphone unavailable');
     }
   }, [clearAutoHide, loading, recording]);
+
+  const cancelRecording = useCallback(() => {
+    const sess = recSessionRef.current;
+    recSessionRef.current = null;
+    setRecording(false);
+    if (sess) {
+      void sess.stop().catch(() => {});
+    }
+    setCaption('Ready');
+  }, []);
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -279,7 +326,11 @@ export function CompanionOverlay() {
           <button
             type="button"
             className="icon-btn overlay-icon-btn"
-            onClick={() => void window.electronAPI?.expandMainWindow?.()}
+            onClick={() => {
+              cancelRecording();
+              clearAutoHide();
+              void window.electronAPI?.expandMainWindow?.();
+            }}
             aria-label="Open full window"
           >
             <Maximize2 size={13} aria-hidden="true" />
@@ -287,7 +338,11 @@ export function CompanionOverlay() {
           <button
             type="button"
             className="icon-btn overlay-icon-btn"
-            onClick={() => void window.electronAPI?.hideOverlay?.()}
+            onClick={() => {
+              cancelRecording();
+              clearAutoHide();
+              void window.electronAPI?.hideOverlay?.();
+            }}
             aria-label="Hide companion"
           >
             <X size={13} aria-hidden="true" />

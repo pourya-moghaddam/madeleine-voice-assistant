@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Brain,
   Cloud,
   Cpu,
   Download,
@@ -9,6 +10,7 @@ import {
   Mic,
   Plus,
   Save,
+  Search,
   Square,
   Terminal,
   Trash2,
@@ -29,13 +31,17 @@ import {
   resizeImageToPortraitDataUrl,
   resolveActiveCharacter,
 } from '../avatars';
-import type { AssistantSettings, CharacterConfig, CharacterPack } from '../types';
+import type { AssistantSettings, CharacterConfig, CharacterPack, UserMemory } from '../types';
 import { startWavRecording, type WavRecordingSession } from '../utils/wavRecorder';
 
-type SettingsTab = 'characters' | 'llm';
+type SettingsTab = 'characters' | 'memory' | 'llm';
 
 export function SettingsPanel() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('characters');
+  const [memories, setMemories] = useState<UserMemory[]>([]);
+  const [memoryInput, setMemoryInput] = useState('');
+  const [memoryCategory, setMemoryCategory] = useState<'fact' | 'preference' | 'workflow'>('fact');
+  const [memorySearch, setMemorySearch] = useState('');
   const [settings, setSettings] = useState<AssistantSettings>({
     activeProvider: 'GEMINI',
     geminiApiKey: '',
@@ -93,6 +99,46 @@ export function SettingsPanel() {
     }
   };
 
+  const loadMemories = async () => {
+    try {
+      setMemories(await api.listMemories());
+    } catch {
+      // Ignore if backend unavailable
+    }
+  };
+
+  const handleAddMemory = async () => {
+    const trimmed = memoryInput.trim();
+    if (!trimmed) return;
+    try {
+      await api.createMemory(trimmed, memoryCategory);
+      setMemoryInput('');
+      setStatus('Memory saved.');
+      await loadMemories();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Failed to save memory');
+    }
+  };
+
+  const handleDeleteMemory = async (id: string) => {
+    try {
+      await api.deleteMemory(id);
+      setMemories((prev) => prev.filter((m) => m.id !== id));
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Failed to delete memory');
+    }
+  };
+
+  const handleClearMemories = async () => {
+    try {
+      await api.clearMemories();
+      setMemories([]);
+      setStatus('All memories cleared.');
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Failed to clear memories');
+    }
+  };
+
   useEffect(() => {
     void api.getSettings().then((s) => {
       const merged: AssistantSettings = {
@@ -114,6 +160,7 @@ export function SettingsPanel() {
       publishActiveCharacter(resolveActiveCharacter(merged));
     });
     void loadCustomVoices();
+    void loadMemories();
   }, []);
 
   const allPresets = getAllCharacterPresets(settings.characterConfigs);
@@ -431,6 +478,19 @@ export function SettingsPanel() {
           <button
             type="button"
             role="tab"
+            aria-selected={settingsTab === 'memory'}
+            className={`nav-tab ${settingsTab === 'memory' ? 'active' : ''}`}
+            onClick={() => {
+              setSettingsTab('memory');
+              void loadMemories();
+            }}
+          >
+            <Brain size={14} aria-hidden="true" />
+            <span>Memory ({memories.length})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={settingsTab === 'llm'}
             className={`nav-tab ${settingsTab === 'llm' ? 'active' : ''}`}
             onClick={() => setSettingsTab('llm')}
@@ -441,6 +501,117 @@ export function SettingsPanel() {
         </div>
       </div>
 
+      {settingsTab === 'memory' ? (
+        <div className="stack-form">
+          <div className="settings-group">
+            <div className="studio-header">
+              <div>
+                <h3>Long-Term User Memory</h3>
+                <p className="muted-sub">
+                  Facts and preferences remembered across chats. Characters learn these automatically or you can add them here.
+                </p>
+              </div>
+              {memories.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => void handleClearMemories()}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                  <span>Clear All</span>
+                </button>
+              )}
+            </div>
+
+            <div className="memory-add-row">
+              <select
+                value={memoryCategory}
+                aria-label="Memory category"
+                onChange={(e) => setMemoryCategory(e.target.value as 'fact' | 'preference' | 'workflow')}
+              >
+                <option value="fact">Fact</option>
+                <option value="preference">Preference</option>
+                <option value="workflow">Workflow</option>
+              </select>
+              <input
+                type="text"
+                value={memoryInput}
+                aria-label="New memory content"
+                onChange={(e) => setMemoryInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddMemory();
+                  }
+                }}
+                placeholder="e.g. I use VS Code and Firefox on workspace 2"
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void handleAddMemory()}
+                disabled={!memoryInput.trim()}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Add</span>
+              </button>
+            </div>
+
+            <div className="search-box">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="text"
+                value={memorySearch}
+                aria-label="Search memories"
+                onChange={(e) => setMemorySearch(e.target.value)}
+                placeholder="Filter saved memories..."
+              />
+            </div>
+
+            {memories.length === 0 ? (
+              <div className="empty-state">
+                No memories saved yet. Tell your assistant something to remember (e.g. &ldquo;Remember that I prefer concise answers&rdquo;) or add one above.
+              </div>
+            ) : (
+              <div className="item-list">
+                {memories
+                  .filter((m) =>
+                    !memorySearch.trim()
+                      ? true
+                      : m.content.toLowerCase().includes(memorySearch.trim().toLowerCase()) ||
+                        (m.category ?? '').toLowerCase().includes(memorySearch.trim().toLowerCase())
+                  )
+                  .map((m) => (
+                    <div key={m.id} className="routine-card memory-item-card">
+                      <div className="memory-item-body">
+                        <div className="row-inline">
+                          <span className="tag">{m.category || 'fact'}</span>
+                          <span className="mono-dim tabular">
+                            {new Date(m.updatedAt || m.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <p className="memory-item-text">{m.content}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn danger"
+                        onClick={() => void handleDeleteMemory(m.id)}
+                        aria-label={`Delete memory: ${m.content}`}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+          {status && (
+            <span className="notice-pill" role="status" aria-live="polite">
+              {status}
+            </span>
+          )}
+        </div>
+      ) : (
       <form className="stack-form" onSubmit={handleSave}>
         {settingsTab === 'llm' ? (
           <>
@@ -1115,6 +1286,7 @@ export function SettingsPanel() {
           )}
         </div>
       </form>
+      )}
     </section>
   );
 }

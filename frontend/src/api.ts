@@ -235,6 +235,26 @@ export const api = {
     return request<import('./types').PagedExecutionLogs>(`/api/logs/paged?page=${page}&size=${size}`);
   },
 
+  listMemories(): Promise<import('./types').UserMemory[]> {
+    return request<import('./types').UserMemory[]>('/api/memories');
+  },
+
+  createMemory(content: string, category = 'fact'): Promise<import('./types').UserMemory> {
+    return request<import('./types').UserMemory>('/api/memories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, category }),
+    });
+  },
+
+  deleteMemory(id: string): Promise<void> {
+    return request<void>(`/api/memories/${id}`, { method: 'DELETE' });
+  },
+
+  clearMemories(): Promise<void> {
+    return request<void>('/api/memories', { method: 'DELETE' });
+  },
+
   getSettings(): Promise<AssistantSettings> {
     return request<AssistantSettings>('/api/settings');
   },

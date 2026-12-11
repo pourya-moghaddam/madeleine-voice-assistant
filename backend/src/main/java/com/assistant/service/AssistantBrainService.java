@@ -12,6 +12,7 @@ import com.assistant.model.StepExecutionResult;
 import com.assistant.repository.ChatSessionRepository;
 import com.assistant.repository.ExecutionLogRepository;
 import com.assistant.repository.RoutineRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -44,6 +45,9 @@ public class AssistantBrainService {
     private final Map<AssistantSettings.LlmProviderType, LlmProvider> providers;
     private final long confirmationTtlSeconds;
 
+    @Autowired(required = false)
+    private MemoryService memoryService;
+
     private final Map<String, PendingConfirmation> pendingConfirmations = new ConcurrentHashMap<>();
 
     public AssistantBrainService(
@@ -64,6 +68,18 @@ public class AssistantBrainService {
         this.providers = providerList.stream()
                 .collect(Collectors.toMap(LlmProvider::getType, Function.identity()));
         this.confirmationTtlSeconds = confirmationTtlSeconds;
+    }
+
+    private void persistExtractedMemory(IntentDecision decision, AssistantSettings settings) {
+        if (memoryService == null || decision == null) return;
+        String mem = decision.getMemory();
+        if (mem != null && !mem.isBlank()) {
+            try {
+                memoryService.saveMemory(mem, "fact", null);
+            } catch (Exception ignored) {
+                // Non-fatal: never fail a chat turn if memory persistence fails
+            }
+        }
     }
 
     public ChatResponse handleText(String message, String confirmToken, boolean includeAudio, String source) {
@@ -129,6 +145,7 @@ public class AssistantBrainService {
                 synthesizeAndEmitSentence(ready, settings, streamedAnyAudio, onSentenceAudio);
             }
         });
+        persistExtractedMemory(decision, settings);
 
         ChatResponse response;
         if (decision.getRoutineName() == null) {
@@ -261,6 +278,7 @@ public class AssistantBrainService {
         }
 
         IntentDecision decision = provider.decide(trimmed, enabledRoutines, settings, detectedLanguage);
+        persistExtractedMemory(decision, settings);
 
         if (decision.getRoutineName() == null) {
             return buildAndLogConversational(trimmed, decision.getReply(), includeAudio, source, settings, start);

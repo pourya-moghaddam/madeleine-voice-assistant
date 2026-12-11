@@ -112,6 +112,15 @@ export interface PagedExecutionLogs {
   last: boolean;
 }
 
+export interface UserMemory {
+  id: string;
+  content: string;
+  category: string;
+  characterId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CharacterConfig {
   name: string;
   ttsEngine: TtsEngineType;

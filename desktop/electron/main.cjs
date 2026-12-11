@@ -377,7 +377,7 @@ function startWakeListener() {
   });
 
   proc.stderr.on('data', (chunk) => {
-    console.error(`[wake] ${chunk.toString().trim()}`);
+    process.stderr.write(`[wake] ${chunk.toString()}`);
   });
 
   proc.on('exit', (code) => {
