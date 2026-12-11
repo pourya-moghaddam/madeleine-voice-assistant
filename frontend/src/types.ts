@@ -11,6 +11,8 @@ export type LlmProviderType = 'GEMINI' | 'OLLAMA' | 'GROQ' | 'OPENROUTER' | 'OPE
 
 export type TtsEngineType = 'PIPER' | 'OPENVOICE';
 
+export type CharacterBehaviorMode = 'STRICT' | 'IMMERSIVE';
+
 export interface StepExecutionResult {
   stepIndex: number;
   type: StepType;
@@ -132,6 +134,7 @@ export interface CharacterConfig {
   avatarDataUrl?: string;
   mouthTop?: string;
   custom?: boolean;
+  behaviorMode?: CharacterBehaviorMode;
 }
 
 export interface CharacterPack {

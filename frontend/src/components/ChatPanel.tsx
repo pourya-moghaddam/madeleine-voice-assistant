@@ -114,7 +114,14 @@ export function ChatPanel() {
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const draftInputRef = useRef<string>('');
-  const composerInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = composerInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+  }, [input]);
 
   const sessionRef = useRef<WavRecordingSession | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -1146,9 +1153,9 @@ export function ChatPanel() {
             >
               <Mic size={18} aria-hidden="true" />
             </button>
-            <input
+            <textarea
               ref={composerInputRef}
-              type="text"
+              rows={1}
               value={input}
               aria-label="Message or command"
               onChange={(e) => {
@@ -1156,6 +1163,14 @@ export function ChatPanel() {
                 if (historyIndex !== -1) setHistoryIndex(-1);
               }}
               onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  if (input.trim() && !loading) {
+                    sendText(input);
+                  }
+                  return;
+                }
+                if (input.includes('\n')) return;
                 const userHistory = messages.filter((m) => m.role === 'user').map((m) => m.text);
                 if (e.key === 'ArrowUp') {
                   if (userHistory.length === 0) return;
@@ -1179,7 +1194,7 @@ export function ChatPanel() {
                   }
                 }
               }}
-              placeholder={loading ? 'Thinking...' : `Message ${activeCharacter.name} or press / to focus...`}
+              placeholder={loading ? 'Thinking...' : `Message ${activeCharacter.name} (Shift+Enter for new line, / to focus)...`}
               disabled={loading}
             />
             {loading ? (

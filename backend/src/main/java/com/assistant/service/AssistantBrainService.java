@@ -75,7 +75,17 @@ public class AssistantBrainService {
         String mem = decision.getMemory();
         if (mem != null && !mem.isBlank()) {
             try {
-                memoryService.saveMemory(mem, "fact", null);
+                String activeId = settings != null ? settings.getActiveCharacterId() : null;
+                boolean immersive = false;
+                if (settings != null && settings.getCharacterConfigs() != null && activeId != null) {
+                    var cfg = settings.getCharacterConfigs().get(activeId);
+                    immersive = cfg != null && cfg.getBehaviorMode() == AssistantSettings.CharacterBehaviorMode.IMMERSIVE;
+                }
+                memoryService.saveMemory(
+                        mem,
+                        immersive ? "relationship" : "fact",
+                        immersive ? activeId : null
+                );
             } catch (Exception ignored) {
                 // Non-fatal: never fail a chat turn if memory persistence fails
             }

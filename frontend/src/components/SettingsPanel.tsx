@@ -6,11 +6,13 @@ import {
   Cpu,
   Download,
   Globe,
+  Heart,
   ImagePlus,
   Mic,
   Plus,
   Save,
   Search,
+  Shield,
   Square,
   Terminal,
   Trash2,
@@ -40,8 +42,9 @@ export function SettingsPanel() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('characters');
   const [memories, setMemories] = useState<UserMemory[]>([]);
   const [memoryInput, setMemoryInput] = useState('');
-  const [memoryCategory, setMemoryCategory] = useState<'fact' | 'preference' | 'workflow'>('fact');
+  const [memoryCategory, setMemoryCategory] = useState<'fact' | 'preference' | 'workflow' | 'relationship'>('fact');
   const [memorySearch, setMemorySearch] = useState('');
+  const [memoryCharacterFilter, setMemoryCharacterFilter] = useState<string>('ALL');
   const [settings, setSettings] = useState<AssistantSettings>({
     activeProvider: 'GEMINI',
     geminiApiKey: '',
@@ -110,8 +113,12 @@ export function SettingsPanel() {
   const handleAddMemory = async () => {
     const trimmed = memoryInput.trim();
     if (!trimmed) return;
+    const targetCharId =
+      memoryCharacterFilter !== 'ALL' && memoryCharacterFilter !== 'GLOBAL'
+        ? memoryCharacterFilter
+        : null;
     try {
-      await api.createMemory(trimmed, memoryCategory);
+      await api.createMemory(trimmed, memoryCategory, targetCharId);
       setMemoryInput('');
       setStatus('Memory saved.');
       await loadMemories();
@@ -527,11 +534,14 @@ export function SettingsPanel() {
               <select
                 value={memoryCategory}
                 aria-label="Memory category"
-                onChange={(e) => setMemoryCategory(e.target.value as 'fact' | 'preference' | 'workflow')}
+                onChange={(e) =>
+                  setMemoryCategory(e.target.value as 'fact' | 'preference' | 'workflow' | 'relationship')
+                }
               >
                 <option value="fact">Fact</option>
                 <option value="preference">Preference</option>
                 <option value="workflow">Workflow</option>
+                <option value="relationship">Relationship</option>
               </select>
               <input
                 type="text"
@@ -557,15 +567,33 @@ export function SettingsPanel() {
               </button>
             </div>
 
-            <div className="search-box">
-              <Search size={15} aria-hidden="true" />
-              <input
-                type="text"
-                value={memorySearch}
-                aria-label="Search memories"
-                onChange={(e) => setMemorySearch(e.target.value)}
-                placeholder="Filter saved memories..."
-              />
+            <div className="memory-filter-row">
+              <div className="search-box" style={{ flex: 1 }}>
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="text"
+                  value={memorySearch}
+                  aria-label="Search memories"
+                  onChange={(e) => setMemorySearch(e.target.value)}
+                  placeholder="Filter saved memories..."
+                />
+              </div>
+              <select
+                value={memoryCharacterFilter}
+                aria-label="Filter memories by character"
+                onChange={(e) => setMemoryCharacterFilter(e.target.value)}
+              >
+                <option value="ALL">All Characters</option>
+                <option value="GLOBAL">Shared (All)</option>
+                {allPresets.map((p) => {
+                  const charName = settings.characterConfigs?.[p.id]?.name || p.defaultName;
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {charName}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
 
             {memories.length === 0 ? (
@@ -575,33 +603,51 @@ export function SettingsPanel() {
             ) : (
               <div className="item-list">
                 {memories
-                  .filter((m) =>
-                    !memorySearch.trim()
-                      ? true
-                      : m.content.toLowerCase().includes(memorySearch.trim().toLowerCase()) ||
-                        (m.category ?? '').toLowerCase().includes(memorySearch.trim().toLowerCase())
-                  )
-                  .map((m) => (
-                    <div key={m.id} className="routine-card memory-item-card">
-                      <div className="memory-item-body">
-                        <div className="row-inline">
-                          <span className="tag">{m.category || 'fact'}</span>
-                          <span className="mono-dim tabular">
-                            {new Date(m.updatedAt || m.createdAt).toLocaleDateString()}
-                          </span>
+                  .filter((m) => {
+                    if (memoryCharacterFilter === 'GLOBAL' && m.characterId) return false;
+                    if (
+                      memoryCharacterFilter !== 'ALL' &&
+                      memoryCharacterFilter !== 'GLOBAL' &&
+                      (m.characterId || '').toLowerCase() !== memoryCharacterFilter.toLowerCase()
+                    ) {
+                      return false;
+                    }
+                    if (!memorySearch.trim()) return true;
+                    const q = memorySearch.trim().toLowerCase();
+                    return (
+                      m.content.toLowerCase().includes(q) ||
+                      (m.category ?? '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((m) => {
+                    const charLabel = m.characterId
+                      ? settings.characterConfigs?.[m.characterId]?.name ||
+                        allPresets.find((p) => p.id === m.characterId)?.defaultName ||
+                        m.characterId
+                      : 'Shared';
+                    return (
+                      <div key={m.id} className="routine-card memory-item-card">
+                        <div className="memory-item-body">
+                          <div className="row-inline">
+                            <span className="tag">{m.category || 'fact'}</span>
+                            <span className="tag">{charLabel}</span>
+                            <span className="mono-dim tabular">
+                              {new Date(m.updatedAt || m.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <p className="memory-item-text">{m.content}</p>
                         </div>
-                        <p className="memory-item-text">{m.content}</p>
+                        <button
+                          type="button"
+                          className="icon-btn danger"
+                          onClick={() => void handleDeleteMemory(m.id)}
+                          aria-label={`Delete memory: ${m.content}`}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        className="icon-btn danger"
-                        onClick={() => void handleDeleteMemory(m.id)}
-                        aria-label={`Delete memory: ${m.content}`}
-                      >
-                        <Trash2 size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -1094,6 +1140,36 @@ export function SettingsPanel() {
                   placeholder="Describe how this character speaks and behaves (e.g. Speak like a calm British butler with dry wit...)"
                 />
               </label>
+
+              <div className="behavior-mode-field">
+                <span className="field-label-text">Character Behavior Mode</span>
+                <div className="provider-cards">
+                  <button
+                    type="button"
+                    aria-pressed={(activeCharConfig.behaviorMode || 'STRICT') === 'STRICT'}
+                    className={`provider-card ${(activeCharConfig.behaviorMode || 'STRICT') === 'STRICT' ? 'selected' : ''}`}
+                    onClick={() => updateActiveCharacterConfig({ behaviorMode: 'STRICT' })}
+                  >
+                    <Shield size={18} aria-hidden="true" />
+                    <div>
+                      <strong>Strict Assistant</strong>
+                      <p>Stays within assistant boundaries, declines off-topic requests, and focuses on Linux routines</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={activeCharConfig.behaviorMode === 'IMMERSIVE'}
+                    className={`provider-card ${activeCharConfig.behaviorMode === 'IMMERSIVE' ? 'selected' : ''}`}
+                    onClick={() => updateActiveCharacterConfig({ behaviorMode: 'IMMERSIVE' })}
+                  >
+                    <Heart size={18} aria-hidden="true" />
+                    <div>
+                      <strong>Immersive Companion</strong>
+                      <p>Fully embodies persona &amp; human dynamic without AI disclaimers, while still running routines and tracking relationship memory</p>
+                    </div>
+                  </button>
+                </div>
+              </div>
 
               <label className="check-label">
                 <input

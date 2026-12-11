@@ -384,10 +384,24 @@ export function CompanionOverlay() {
         >
           {recording ? <Square size={15} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
         </button>
-        <input
-          type="text"
+        <textarea
+          rows={1}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            e.target.style.height = 'auto';
+            e.target.style.height = `${Math.min(e.target.scrollHeight, 84)}px`;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              const val = input.trim();
+              if (!val || loading || recording) return;
+              setInput('');
+              (e.target as HTMLTextAreaElement).style.height = 'auto';
+              void sendCommand(val);
+            }
+          }}
           placeholder={`Ask ${character.name}...`}
           aria-label="Quick command"
           disabled={loading || recording}
