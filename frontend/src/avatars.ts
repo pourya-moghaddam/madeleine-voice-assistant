@@ -174,6 +174,7 @@ export function buildCharacterConfig(
     avatarDataUrl: overrides?.avatarDataUrl ?? (preset.custom ? preset.src : ''),
     mouthTop: overrides?.mouthTop || preset.mouthTop,
     custom: overrides?.custom ?? Boolean(preset.custom),
+    behaviorMode: overrides?.behaviorMode || 'STRICT',
   };
 }
 

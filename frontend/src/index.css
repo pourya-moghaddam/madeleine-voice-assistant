@@ -2591,6 +2591,77 @@ html.overlay-mode #root {
   word-break: break-word;
 }
 
+.behavior-mode-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.field-label-text {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.memory-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.memory-filter-row select {
+  flex: 0 0 auto;
+  min-inline-size: 165px;
+}
+
+/* ===== Multi-Line Composer Textarea ===== */
+
+.composer {
+  align-items: flex-end;
+  border-radius: 26px;
+}
+
+.composer textarea {
+  flex: 1;
+  min-inline-size: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  padding: 0.45rem 0.5rem;
+  resize: none;
+  outline: none;
+  max-block-size: 150px;
+  overflow-y: auto;
+}
+
+.overlay-controls {
+  align-items: flex-end;
+  border-radius: 22px;
+}
+
+.overlay-controls textarea {
+  flex: 1;
+  min-inline-size: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  padding: 0.34rem 0.35rem;
+  resize: none;
+  outline: none;
+  max-block-size: 84px;
+  overflow-y: auto;
+}
+
+
+
+
 
 
 

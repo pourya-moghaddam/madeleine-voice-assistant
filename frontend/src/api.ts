@@ -239,11 +239,15 @@ export const api = {
     return request<import('./types').UserMemory[]>('/api/memories');
   },
 
-  createMemory(content: string, category = 'fact'): Promise<import('./types').UserMemory> {
+  createMemory(
+    content: string,
+    category = 'fact',
+    characterId: string | null = null
+  ): Promise<import('./types').UserMemory> {
     return request<import('./types').UserMemory>('/api/memories', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content, category }),
+      body: JSON.stringify({ content, category, characterId }),
     });
   },
 

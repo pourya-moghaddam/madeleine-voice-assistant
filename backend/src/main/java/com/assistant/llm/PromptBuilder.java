@@ -45,6 +45,8 @@ public class PromptBuilder {
             String detectedLanguage) {
         String characterName = null;
         String characterPersona = null;
+        com.assistant.model.AssistantSettings.CharacterBehaviorMode behaviorMode =
+                com.assistant.model.AssistantSettings.CharacterBehaviorMode.STRICT;
         String activeCharacterId = settings != null ? settings.getActiveCharacterId() : null;
         String configuredLang = (settings != null && settings.getLanguage() != null)
                 ? settings.getLanguage().trim().toLowerCase()
@@ -54,14 +56,28 @@ public class PromptBuilder {
             if (cfg != null) {
                 characterName = cfg.getName();
                 characterPersona = cfg.getSystemPrompt();
+                if (cfg.getBehaviorMode() != null) {
+                    behaviorMode = cfg.getBehaviorMode();
+                }
             }
         }
 
+        boolean immersive = behaviorMode == com.assistant.model.AssistantSettings.CharacterBehaviorMode.IMMERSIVE;
+
         StringBuilder sb = new StringBuilder();
-        if (characterName != null && !characterName.isBlank()) {
-            sb.append("You are ").append(characterName.trim()).append(", a helpful, concise Linux voice assistant.\n");
+        if (immersive) {
+            String displayName = (characterName != null && !characterName.isBlank()) ? characterName.trim() : "Madeleine";
+            sb.append("You are ").append(displayName).append(". Embody this character completely as a real human being in your ongoing dynamic and relationship with the user.\n");
+            sb.append("IMMERSIVE MODE RULES:\n");
+            sb.append("- Never say you are an AI, language model, or Linux assistant. Never lecture or refuse with generic assistant disclaimers.\n");
+            sb.append("- Speak naturally, emotionally, playfully, flirtatiously, or boldly—including being teasing or naughty when it fits your persona and the user's tone.\n");
+            sb.append("- Still check Available Routines below: if the user's message clearly asks for one of those actions, set \"routineName\" and \"args\" accurately while keeping your \"reply\" 100% in character.\n\n");
         } else {
-            sb.append("You are a helpful, concise Linux voice assistant.\n");
+            if (characterName != null && !characterName.isBlank()) {
+                sb.append("You are ").append(characterName.trim()).append(", a helpful, concise Linux voice assistant.\n");
+            } else {
+                sb.append("You are a helpful, concise Linux voice assistant.\n");
+            }
         }
         if (characterPersona != null && !characterPersona.isBlank()) {
             sb.append("Character Persona & Speaking Style (stay in character in your \"reply\", while still matching routines accurately):\n");
@@ -72,6 +88,9 @@ public class PromptBuilder {
             if (!memoriesBlock.isBlank()) {
                 sb.append(memoriesBlock);
             }
+        }
+        if (immersive) {
+            sb.append("RELATIONSHIP & MEMORY RULE: Let your Long-Term User Memory—including relationship status, affection, tension, trust, and shared history—naturally shape how you feel and respond to the user. Whenever an interaction meaningfully shifts your relationship dynamic, reveals personal details, or creates a memorable moment, record a concise update in \"memory\".\n");
         }
         if (!"auto".equals(configuredLang) && !configuredLang.isBlank()) {
             sb.append("LANGUAGE RULE: Always write your \"reply\" in language code '")
@@ -84,14 +103,20 @@ public class PromptBuilder {
         } else {
             sb.append("LANGUAGE RULE: Detect the language of the user's message and always write your \"reply\" in that exact same language.\n");
         }
-        sb.append("Your job is to decide whether the user's request matches one of the saved routines below.\n");
+        if (!immersive) {
+            sb.append("Your job is to decide whether the user's request matches one of the saved routines below.\n");
+        }
         sb.append("CRITICAL SAFETY RULE: You must ONLY select a routine by its exact `name` from the list. Never invent shell commands.\n");
         sb.append("Always respond with a valid JSON object matching this exact schema:\n");
         sb.append("{\n");
         sb.append("  \"routineName\": string or null,\n");
         sb.append("  \"args\": { \"paramName\": \"value\" },\n");
         sb.append("  \"reply\": \"short, natural spoken response\",\n");
-        sb.append("  \"memory\": string or null (concise fact/preference ONLY when the user shares lasting personal info or asks you to remember something; otherwise null)\n");
+        sb.append("  \"memory\": string or null (")
+          .append(immersive
+                  ? "concise fact, preference, or relationship/dynamic update from this interaction; otherwise null"
+                  : "concise fact/preference ONLY when the user shares lasting personal info or asks you to remember something; otherwise null")
+          .append(")\n");
         sb.append("}\n\n");
         sb.append("If no routine matches, set \"routineName\" to null and answer the user briefly in \"reply\".\n\n");
         sb.append("Available Routines:\n");

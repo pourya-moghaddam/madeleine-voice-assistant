@@ -30,6 +30,11 @@ public class AssistantSettings {
         OPENVOICE
     }
 
+    public enum CharacterBehaviorMode {
+        STRICT,
+        IMMERSIVE
+    }
+
     @Data
     public static class CharacterConfig {
         private String name;
@@ -42,6 +47,7 @@ public class AssistantSettings {
         private String avatarDataUrl = "";
         private String mouthTop = "45.0%";
         private boolean custom = false;
+        private CharacterBehaviorMode behaviorMode = CharacterBehaviorMode.STRICT;
     }
 
     @Id
