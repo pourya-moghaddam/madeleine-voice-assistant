@@ -3,9 +3,11 @@ package com.assistant.llm;
 import com.assistant.dto.IntentDecision;
 import com.assistant.model.Routine;
 import com.assistant.model.RoutineParameter;
+import com.assistant.service.MemoryService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -13,10 +15,21 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-@RequiredArgsConstructor
 public class PromptBuilder {
 
     private final ObjectMapper objectMapper;
+    private final MemoryService memoryService;
+
+    public PromptBuilder(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+        this.memoryService = null;
+    }
+
+    @Autowired
+    public PromptBuilder(ObjectMapper objectMapper, ObjectProvider<MemoryService> memoryServiceProvider) {
+        this.objectMapper = objectMapper;
+        this.memoryService = memoryServiceProvider != null ? memoryServiceProvider.getIfAvailable() : null;
+    }
 
     public String buildSystemPrompt(List<Routine> routines) {
         return buildSystemPrompt(routines, null, null);
@@ -32,11 +45,12 @@ public class PromptBuilder {
             String detectedLanguage) {
         String characterName = null;
         String characterPersona = null;
+        String activeCharacterId = settings != null ? settings.getActiveCharacterId() : null;
         String configuredLang = (settings != null && settings.getLanguage() != null)
                 ? settings.getLanguage().trim().toLowerCase()
                 : "auto";
-        if (settings != null && settings.getCharacterConfigs() != null && settings.getActiveCharacterId() != null) {
-            var cfg = settings.getCharacterConfigs().get(settings.getActiveCharacterId());
+        if (settings != null && settings.getCharacterConfigs() != null && activeCharacterId != null) {
+            var cfg = settings.getCharacterConfigs().get(activeCharacterId);
             if (cfg != null) {
                 characterName = cfg.getName();
                 characterPersona = cfg.getSystemPrompt();
@@ -52,6 +66,12 @@ public class PromptBuilder {
         if (characterPersona != null && !characterPersona.isBlank()) {
             sb.append("Character Persona & Speaking Style (stay in character in your \"reply\", while still matching routines accurately):\n");
             sb.append(characterPersona.trim()).append("\n\n");
+        }
+        if (memoryService != null) {
+            String memoriesBlock = memoryService.formatForPrompt(activeCharacterId);
+            if (!memoriesBlock.isBlank()) {
+                sb.append(memoriesBlock);
+            }
         }
         if (!"auto".equals(configuredLang) && !configuredLang.isBlank()) {
             sb.append("LANGUAGE RULE: Always write your \"reply\" in language code '")
@@ -70,7 +90,8 @@ public class PromptBuilder {
         sb.append("{\n");
         sb.append("  \"routineName\": string or null,\n");
         sb.append("  \"args\": { \"paramName\": \"value\" },\n");
-        sb.append("  \"reply\": \"short, natural spoken response\"\n");
+        sb.append("  \"reply\": \"short, natural spoken response\",\n");
+        sb.append("  \"memory\": string or null (concise fact/preference ONLY when the user shares lasting personal info or asks you to remember something; otherwise null)\n");
         sb.append("}\n\n");
         sb.append("If no routine matches, set \"routineName\" to null and answer the user briefly in \"reply\".\n\n");
         sb.append("Available Routines:\n");
@@ -122,7 +143,11 @@ public class PromptBuilder {
                 });
             }
             String reply = root.hasNonNull("reply") ? root.get("reply").asText() : "Done.";
-            return new IntentDecision(routineName, args, reply);
+            String memory = root.hasNonNull("memory") ? root.get("memory").asText() : null;
+            if (memory != null && (memory.isBlank() || "null".equalsIgnoreCase(memory))) {
+                memory = null;
+            }
+            return new IntentDecision(routineName, args, reply, memory);
         } catch (Exception e) {
             return new IntentDecision(null, Map.of(), rawText.trim());
         }

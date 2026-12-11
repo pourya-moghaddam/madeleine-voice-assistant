@@ -220,10 +220,17 @@ export function resizeImageToPortraitDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image format'));
       img.onload = () => {
-        const targetW = 360;
-        const targetH = 480;
-        const targetRatio = targetW / targetH;
+        const targetRatio = 3 / 4;
         const srcRatio = img.width / img.height;
+        const rawDataUrl = String(reader.result);
+
+        if (file.size <= 2_500_000 && Math.abs(srcRatio - targetRatio) <= 0.1) {
+          resolve(rawDataUrl);
+          return;
+        }
+
+        const targetW = Math.min(1200, Math.max(768, img.width));
+        const targetH = Math.round(targetW / targetRatio);
 
         let sx = 0;
         let sy = 0;
@@ -246,8 +253,10 @@ export function resizeImageToPortraitDataUrl(file: File): Promise<string> {
           reject(new Error('Canvas context unavailable'));
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
+        resolve(canvas.toDataURL('image/jpeg', 0.95));
       };
       img.src = String(reader.result);
     };
